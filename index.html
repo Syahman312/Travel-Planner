@@ -274,13 +274,35 @@ function migrate(s){
   t.people=Array.isArray(t.people)?[...new Set(t.people.filter(x=>typeof x==='string'&&x.trim()).map(x=>x.trim().slice(0,30)))]:[];if(t.people.length<2)t.people=[];
   t.pay=Array.isArray(t.pay)?t.pay.filter(x=>x&&x.from&&x.to&&+x.amt>0):[];t.pay.forEach(x=>{x.id=okId(x.id);x.amt=+x.amt});t.pack.forEach(p=>p.sec=p.sec||'Other');
   t.book.forEach(b=>{b.files=Array.isArray(b.files)?b.files:[];b.files.forEach(f=>{f.id=okId(f.id);delete f.up})})});
- s.sync=s.sync||'';s.auto=!!s.auto;s.cal=!!s.cal;s.notify=!!s.notify;s.drive=s.drive!==false;s.updated=+s.updated||0;
+ s.sync=s.sync||'';s.auto=!!s.auto;s.cal=!!s.cal;s.notify=!!s.notify;s.drive=s.drive!==false;s.updated=+s.updated||0;s.del=s.del&&typeof s.del==='object'?s.del:{};
  if(!s.trips.some(t=>t.id===s.cur))s.cur=s.trips[0]?.id;return s}
 function load(){try{return migrate(JSON.parse(localStorage.getItem(KEY)))||seed()}catch(e){return seed()}}
 function persistNow(){clearTimeout(persist.t);persist.t=0;try{localStorage.setItem(KEY,JSON.stringify(S))}catch(e){toast('Storage full – could not save')}}
 function persist(){if(!persist.t)persist.t=setTimeout(persistNow,200)}
 addEventListener('pagehide',()=>persist.t&&persistNow());
-function save(){S.updated=Date.now();persist();render();queueSync();schedNotes()}
+function save(){S.updated=Date.now();stamp();persist();render();queueSync();schedNotes()}
+/* Per-record merge: two devices editing offline keep both sets of changes (newest edit of each trip/item wins).
+   The same function is in Code.gs (mergeVoyage_) so the Sheet merges too. */
+const ARR=['itin','exp','pack','book','todo'];
+function mergeVoyage(a,b){
+ if(!a||!Array.isArray(a.trips))return b;if(!b||!Array.isArray(b.trips))return a;
+ const bNew=(+b.updated||0)>=(+a.updated||0),del=Object.assign({},a.del||{}),cut=Date.now()-400*864e5;
+ Object.keys(b.del||{}).forEach(k=>{del[k]=Math.max(+del[k]||0,+b.del[k]||0)});
+ Object.keys(del).forEach(k=>{if(del[k]<cut)delete del[k]});
+ const pick=(x,y)=>{const ux=+x.u||0,uy=+y.u||0;return ux===uy?(bNew?y:x):(uy>ux?y:x)};
+ const alive=r=>!(del[r.id]>=(+r.u||0));
+ const list=(xa,xb,fn)=>{const ma=new Map(xa.map(r=>[r.id,r])),mb=new Map(xb.map(r=>[r.id,r])),seen=new Set(),out=[];
+  (bNew?xb.concat(xa):xa.concat(xb)).forEach(r=>{if(seen.has(r.id))return;seen.add(r.id);const x=ma.get(r.id),y=mb.get(r.id),m=x&&y?fn(x,y):(x||y);if(alive(m))out.push(m)});return out};
+ const trip=(x,y)=>{const m=Object.assign({},pick(x,y));ARR.forEach(k=>{m[k]=list(x[k]||[],y[k]||[],pick)});return m};
+ return Object.assign({},bNew?b:a,{trips:list(a.trips,b.trips,trip),del,updated:Math.max(+a.updated||0,+b.updated||0)})}
+const sigOf=s=>JSON.stringify([s&&s.trips,s&&s.del]);
+/* Stamp what changed since the last save with u=now, and remember deleted ids, so the merge knows what is newest. */
+let HS={};
+const hOf=(r,skip)=>JSON.stringify(r,(k,v)=>k==='u'||(skip&&skip.includes(k))?undefined:v);
+function hashes(){const h={};S.trips.forEach(t=>{h[t.id]=hOf(t,ARR);ARR.forEach(k=>t[k].forEach(r=>{h[r.id]=hOf(r)}))});return h}
+function stamp(){const now=Date.now(),h=hashes();S.del=S.del||{};
+ S.trips.forEach(t=>{if(HS[t.id]!==h[t.id])t.u=now;ARR.forEach(k=>t[k].forEach(r=>{if(HS[r.id]!==h[r.id])r.u=now}))});
+ Object.keys(HS).forEach(id=>{if(!(id in h))S.del[id]=now});HS=h}
 function uid(){return Math.random().toString(36).slice(2,9)}
 function seed(){const id=uid(),start='2027-03-10';return migrate({cur:id,trips:[{id,name:'Sample: Tokyo',dest:'Tokyo, Japan',start,end:'2027-03-15',budget:6000,ccy:'MYR',lcy:'JPY',fx:33,notes:'',
  ess:{hotel:'Hotel Gracery Shinjuku',addr:'1-19-1 Kabukicho, Shinjuku, Tokyo',addrLocal:'東京都新宿区歌舞伎町1-19-1 ホテルグレイスリー新宿',phone:'+81 3-6833-2489',emerg:'Police 110 · Ambulance/Fire 119',embassy:'Embassy of Malaysia, 20-16 Nanpeidaicho, Shibuya · +81 3-3476-3840',tz:'Asia/Tokyo',plug:PLUGS[0],lang:'Japanese',phrases:'Thank you – Arigatou gozaimasu\nExcuse me – Sumimasen\nHow much? – Ikura desu ka?'},
@@ -425,7 +447,7 @@ function bkTimeline(t){const B=t.book.filter(b=>b.date).sort((a,b)=>(a.date+(a.t
  return `<div class="card full"><h2>Timeline <span class="mute h2s">tap a dot to open</span></h2><div class="tl" style="height:${rows*18+14}px">${t.start&&t.end?`<span class="tband" style="left:${(days(a,t.start))/sp*100}%;width:${(days(t.start,t.end)+1)/sp*100}%" title="Trip dates"></span>`:''}<i class="tax"></i>${dots}</div>
  <div class="tll">${marks.map(([d,s])=>`<span class="${s}" style="left:${P(d)}%">${fmtD(d,{day:'numeric',month:'short'})}</span>`).join('')}</div>${used.length>1?legend(used.map(i=>[PAL[i],BGRP[i][0],'rd'])):''}</div>`}
 
-S=load();
+S=load();HS=hashes();
 
 /* ---------- render ---------- */
 function render(){
@@ -579,10 +601,15 @@ function editItem(k,id){
  dlg(`<h2>${id?'Edit':'New'} ${TITLES[k]}</h2><div class="form">${flds(k,t).map(f=>field(f,it[f.k]??'',t)).join('')}</div>
  ${k==='exp'?'<div id="cvHint" class="mute" style="margin:-4px 0 12px"></div>':''}
  ${k==='book'?`<div class="f"><span class="mute" style="font-size:12.5px;font-weight:600">Photos & PDFs</span><div id="files" class="files" style="margin-top:6px"></div><div class="mute" style="margin-top:6px">Kept on this device${S.sync&&S.drive?' · saved to Google Drive when you tap Save':''}.</div></div>`:''}
- <div class="btns mt"><button class="btn" onclick="saveItem()">Save</button><button class="btn ghost" onclick="closeDlg()">Cancel</button>${id?`<button class="btn ghost danger" style="margin-left:auto" onclick="delItem('${k}','${id}')">Delete</button>`:''}</div>`);
+ <div class="btns mt"><button class="btn" onclick="saveItem()">Save</button><button class="btn ghost" onclick="closeDlg()">Cancel</button>${id&&k==='exp'?`<button class="btn ghost" onclick="toLedger('${id}')">Send to Ledger</button>`:''}${id?`<button class="btn ghost danger" style="margin-left:auto" onclick="delItem('${k}','${id}')">Delete</button>`:''}</div>`);
  if(k==='book')drawFiles();
  if(k==='exp'){const h=()=>{const a=+val('f_amt'),c=val('f_cur');$('cvHint').textContent=a&&c!==t.ccy?'≈ '+money(home(t,{amt:a,cur:c}),t.ccy):''};$('f_amt').oninput=$('f_cur').onchange=h;h()}
 }
+/* Voyage → Ledger: opens Ledger's New expense filled in (amount in the trip's home currency); nothing is saved until you press Save there */
+const ledgerUrl=()=>{try{return localStorage.getItem('voyage.ledgerUrl')||location.origin+'/Finance-Tracker/'}catch(e){return location.origin+'/Finance-Tracker/'}};
+function toLedger(id){const t=T(),e=t.exp.find(x=>x.id===id);if(!e)return;const amt=Math.round(home(t,e)*100)/100;
+ if(!amt)return toast('Add an amount first');
+ window.open(ledgerUrl()+'?'+new URLSearchParams({add:'expense',amt:String(amt),desc:(t.name+': '+(e.desc||e.cat||'Trip expense')+(t.ccy!=='MYR'?' ('+t.ccy+')':'')).slice(0,120)}),'_blank','noopener')}
 function saveItem(){
  const t=T(),{k,id}=D,o={};
  for(const f of flds(k,t)){let v=val('f_'+f.k);if(f.t==='split'){v=[...document.querySelectorAll('.splc:checked')].map(c=>c.value);if(!v.length){$('f_split').classList.add('bad');return}if(v.length===t.people.length)v=[];o[f.k]=v;continue}if(f.req&&!v){const e=$('f_'+f.k);e.classList.add('bad');e.focus();return}if(f.t==='num')v=+v||0;o[f.k]=v}
@@ -723,12 +750,15 @@ function setSync(st,err=''){sync.st=st;sync.err=err;if(st==='ok')sync.at=Date.no
 function post(body){return fetch(S.sync,{method:'POST',body:JSON.stringify(body)}).then(r=>r.json())}
 function queueSync(){if(S.auto&&S.sync){clearTimeout(syncT);setSync('pending');syncT=setTimeout(()=>push(true),1500)}}
 async function push(silent){if(!S.sync)return msg('Save your Apps Script URL first.');clearTimeout(syncT);setSync('busy');
- try{const d=await post({app:'voyage',data:S,cal:S.cal?allEvents():[]});if(!d.ok)throw Error(d.error||'failed');setSync('ok');calResult(d);if(!silent)toast('Pushed ✓')}
+ try{const r=await fetchRemote();mergeIn(r);
+  const d=await post({app:'voyage',data:S,cal:S.cal?allEvents():[]});if(!d.ok)throw Error(d.error||'failed');mergeIn(d.data);setSync('ok');calResult(d);if(!silent)toast('Pushed ✓')}
  catch(e){setSync(navigator.onLine?'err':'offline',e.message)}}
-function adopt(d){const k={sync:S.sync,auto:S.auto,drive:S.drive,cur:S.cur,notify:S.notify};S=migrate(d);Object.assign(S,{sync:k.sync,auto:k.auto,drive:k.drive,notify:k.notify});schedNotes();if(S.trips.some(t=>t.id===k.cur))S.cur=k.cur;persist();render()}
+/* Merge a copy from the Sheet into this device; returns that copy (or null) */
+function mergeIn(r){if(!r||!Array.isArray(r.trips))return null;r=migrate(r);const m=mergeVoyage(S,r);if(sigOf(m)!==sigOf(S))adopt(m);return r}
+function adopt(d){const k={sync:S.sync,auto:S.auto,drive:S.drive,cur:S.cur,notify:S.notify};S=migrate(d);Object.assign(S,{sync:k.sync,auto:k.auto,drive:k.drive,notify:k.notify});schedNotes();if(S.trips.some(t=>t.id===k.cur))S.cur=k.cur;HS=hashes();persist();render()}
 async function fetchRemote(){const r=await fetch(S.sync+(S.sync.includes('?')?'&':'?')+'app=voyage');return r.json()}
 async function autoPull(){if(!S.auto||!S.sync||dlgOpen()||sync.st==='busy')return;setSync('busy');
- try{const d=await fetchRemote();if(d&&d.trips&&(+d.updated||0)>S.updated){adopt(d);setSync('ok')}else if(S.updated>(+d?.updated||0))await push(true);else setSync('ok')}
+ try{const r=mergeIn(await fetchRemote());if(!r||sigOf(r)!==sigOf(S))await push(true);else setSync('ok')}
  catch(e){setSync(navigator.onLine?'err':'offline',e.message)}}
 function pull(){if(!S.sync)return msg('Save your Apps Script URL first.');confirmBox('Replace data on this device with the copy in Google Sheets?',doPull)}
 async function doPull(){setSync('busy');try{const d=await fetchRemote();if(d&&d.trips){adopt(d);setSync('ok');toast('Pulled ✓')}else{setSync('idle');toast('No data in the sheet yet – push first')}}catch(e){setSync(navigator.onLine?'err':'offline',e.message)}}
@@ -929,7 +959,7 @@ addEventListener('keydown',e=>{const tg=e.target,typing=/^(INPUT|TEXTAREA|SELECT
   setTimeout(()=>{const nt=dir?ORDER[S.i+dir]:null;reset();if(nt){go(nt,1);buzz(6)}},ms+20)};
  document.addEventListener('touchend',end,{passive:true});document.addEventListener('touchcancel',end,{passive:true});
 })();
-addEventListener('storage',e=>{if(e.key===KEY&&!dlgOpen()){S=load();render()}});
+addEventListener('storage',e=>{if(e.key===KEY&&!dlgOpen()){S=load();HS=hashes();render()}});
 if('serviceWorker'in navigator&&location.protocol!=='file:')navigator.serviceWorker.register('sw.js').catch(()=>{});
 render();autoPull();schedNotes();
 </script>

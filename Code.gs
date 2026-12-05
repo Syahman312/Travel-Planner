@@ -42,10 +42,12 @@ function doPost(e) {
     }
     const lock = LockService.getScriptLock();
     lock.waitLock(30000);
-    let cal;
+    let cal, merged;
     try {
-      writeData_(JSON.stringify(body.data));
-      writeTables_(body.data);
+      const raw = readData_();
+      merged = mergeVoyage_(raw ? JSON.parse(raw) : null, body.data);
+      writeData_(JSON.stringify(merged));
+      writeTables_(merged);
       if (Array.isArray(body.cal)) {
         try { cal = syncCal_(body.cal); }
         catch (err) { cal = { ok: false, error: String(err && err.message || err) }; }
@@ -53,7 +55,8 @@ function doPost(e) {
     } finally {
       lock.releaseLock();
     }
-    return json_({ ok: true, savedAt: new Date().toISOString(), cal: cal });
+    // data: the merged copy, so the device picks up edits made elsewhere
+    return json_({ ok: true, savedAt: new Date().toISOString(), cal: cal, data: merged });
   } catch (err) {
     return json_({ ok: false, error: String(err && err.message || err) });
   }
@@ -176,4 +179,32 @@ function table_(name, head, rows) {
 function json_(obj) {
   return ContentService.createTextOutput(JSON.stringify(obj))
     .setMimeType(ContentService.MimeType.JSON);
+}
+
+/**
+ * Per-record merge (same as mergeVoyage in index.html): for each trip and each
+ * itinerary/expense/packing/booking/to-do item, the newest edit (u) wins, and ids in
+ * `del` (deleted, with when) are dropped unless edited after that. Ties go to the
+ * copy with the newer `updated`, which is how older app versions behaved.
+ */
+function mergeVoyage_(a, b) {
+  const ARR = ['itin', 'exp', 'pack', 'book', 'todo'];
+  if (!a || !Array.isArray(a.trips)) return b;
+  if (!b || !Array.isArray(b.trips)) return a;
+  const bNew = (+b.updated || 0) >= (+a.updated || 0), del = Object.assign({}, a.del || {}), cut = Date.now() - 400 * 864e5;
+  Object.keys(b.del || {}).forEach(k => { del[k] = Math.max(+del[k] || 0, +b.del[k] || 0); });
+  Object.keys(del).forEach(k => { if (del[k] < cut) delete del[k]; });
+  const pick = (x, y) => { const ux = +x.u || 0, uy = +y.u || 0; return ux === uy ? (bNew ? y : x) : (uy > ux ? y : x); };
+  const alive = r => !(del[r.id] >= (+r.u || 0));
+  const list = (xa, xb, fn) => {
+    const ma = new Map(xa.map(r => [r.id, r])), mb = new Map(xb.map(r => [r.id, r])), seen = new Set(), out = [];
+    (bNew ? xb.concat(xa) : xa.concat(xb)).forEach(r => {
+      if (seen.has(r.id)) return; seen.add(r.id);
+      const x = ma.get(r.id), y = mb.get(r.id), m = x && y ? fn(x, y) : (x || y);
+      if (alive(m)) out.push(m);
+    });
+    return out;
+  };
+  const trip = (x, y) => { const m = Object.assign({}, pick(x, y)); ARR.forEach(k => { m[k] = list(x[k] || [], y[k] || [], pick); }); return m; };
+  return Object.assign({}, bNew ? b : a, { trips: list(a.trips, b.trips, trip), del: del, updated: Math.max(+a.updated || 0, +b.updated || 0) });
 }
