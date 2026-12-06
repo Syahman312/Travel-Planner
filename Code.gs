@@ -35,7 +35,7 @@ const CHUNK = 45000;          // a cell holds max 50,000 chars
 const DRIVE_ROOT = 'Voyage';
 const CAL_NAME = 'Voyage';
 const CAL_PREFIX = 'cal_';    // script properties: booking id → event id + hash
-const CLIENT_ID = '';         // OAuth Web client ID (….apps.googleusercontent.com). Empty = no sign-in
+const CLIENT_ID = '224850589575-k22pbfidat5stp29vvv599q22thdrtbr.apps.googleusercontent.com';         // OAuth Web client ID (….apps.googleusercontent.com). Empty = no sign-in
 const MEMBERS = 'Members';
 const SESSION_DAYS = 30;
 
