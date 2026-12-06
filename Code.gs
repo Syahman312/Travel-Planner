@@ -13,7 +13,7 @@
  *  a. Google Cloud console → APIs & Services → Credentials → Create OAuth client ID
  *     → Web application. Authorised JavaScript origins: your app's address,
  *     e.g. https://<you>.github.io  → copy the Client ID into CLIENT_ID below.
- *  b. Redeploy (see below). A "Members" tab appears with your email in it.
+ *  b. Pick "setup" next to ▶ Run, click Run, allow access. Then redeploy (see below). A "Members" tab appears with your email in it.
  *     Add one Google email per row for everyone who may use the planner.
  *     Remove a row to lock that person out.
  *
@@ -81,6 +81,13 @@ function doPost(e) {
 /* ---------- Sign-in: Google ID token → 30-day signed session, Members tab is the gate ---------- */
 
 const NO_AUTH = { ok: false, auth: false, error: 'Please sign in' };
+
+/** Run once from the editor (▶ Run → setup): grants the "external service" permission and creates the Members tab. */
+function setup() {
+  UrlFetchApp.fetch('https://oauth2.googleapis.com/tokeninfo', { muteHttpExceptions: true });
+  member_('');
+  Logger.log('Ready. Add members in the "' + MEMBERS + '" tab, then Deploy → New version.');
+}
 
 function login_(idToken) {
   if (!CLIENT_ID) return { ok: false, error: 'Sign-in is not set up on the server' };
