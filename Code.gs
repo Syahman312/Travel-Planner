@@ -9,6 +9,14 @@
  *  3. Copy the /exec URL into Voyage → Settings → "Google Sheets & Drive sync".
  *  4. (Optional) Turn on "Add bookings to Google Calendar" in Voyage.
  *
+ *  Sign-in (optional, like a business app):
+ *  a. Google Cloud console → APIs & Services → Credentials → Create OAuth client ID
+ *     → Web application. Authorised JavaScript origins: your app's address,
+ *     e.g. https://<you>.github.io  → copy the Client ID into CLIENT_ID below.
+ *  b. Redeploy (see below). A "Members" tab appears with your email in it.
+ *     Add one Google email per row for everyone who may use the planner.
+ *     Remove a row to lock that person out.
+ *
  *  Updating this file later: Deploy → Manage deployments → ✏️ Edit →
  *  Version: "New version" → Deploy. The URL stays the same.
  *
@@ -27,8 +35,14 @@ const CHUNK = 45000;          // a cell holds max 50,000 chars
 const DRIVE_ROOT = 'Voyage';
 const CAL_NAME = 'Voyage';
 const CAL_PREFIX = 'cal_';    // script properties: booking id → event id + hash
+const CLIENT_ID = '';         // OAuth Web client ID (….apps.googleusercontent.com). Empty = no sign-in
+const MEMBERS = 'Members';
+const SESSION_DAYS = 30;
 
 function doGet(e) {
+  const p = (e && e.parameter) || {};
+  if (p.cfg) return json_({ clientId: CLIENT_ID });
+  if (!who_(p.token)) return json_(NO_AUTH);
   const raw = readData_();
   return json_(raw ? JSON.parse(raw) : {});
 }
@@ -36,6 +50,8 @@ function doGet(e) {
 function doPost(e) {
   try {
     const body = JSON.parse(e.postData.contents);
+    if (body && body.action === 'login') return json_(login_(body.id_token));
+    if (!who_(body && body.token)) return json_(NO_AUTH);
     if (body && body.action === 'upload') return json_(upload_(body));
     if (!body || !body.data || !Array.isArray(body.data.trips)) {
       return json_({ ok: false, error: 'Invalid payload' });
@@ -60,6 +76,51 @@ function doPost(e) {
   } catch (err) {
     return json_({ ok: false, error: String(err && err.message || err) });
   }
+}
+
+/* ---------- Sign-in: Google ID token → 30-day signed session, Members tab is the gate ---------- */
+
+const NO_AUTH = { ok: false, auth: false, error: 'Please sign in' };
+
+function login_(idToken) {
+  if (!CLIENT_ID) return { ok: false, error: 'Sign-in is not set up on the server' };
+  const r = UrlFetchApp.fetch('https://oauth2.googleapis.com/tokeninfo?id_token=' + encodeURIComponent(idToken || ''), { muteHttpExceptions: true });
+  const t = r.getResponseCode() === 200 ? JSON.parse(r.getContentText()) : {};
+  if (t.aud !== CLIENT_ID || String(t.email_verified) !== 'true' || !t.email) return { ok: false, error: 'Google sign-in failed – try again' };
+  const email = String(t.email).toLowerCase();
+  if (!member_(email)) return { ok: false, error: email + ' is not on the Members list. Ask the owner to add you.' };
+  const head = (Date.now() + SESSION_DAYS * 864e5) + '|' + email;
+  return { ok: true, email: email, token: sign_(head) + '|' + head };
+}
+
+/** Email of a valid session that is still on the Members list, else ''. Sign-in off → always allowed. */
+function who_(token) {
+  if (!CLIENT_ID) return 'open';
+  const s = String(token || ''), i = s.indexOf('|'), head = s.slice(i + 1), j = head.indexOf('|');
+  if (i < 1 || j < 1 || +head.slice(0, j) < Date.now() || sign_(head) !== s.slice(0, i)) return '';
+  const email = head.slice(j + 1);
+  return member_(email) ? email : '';
+}
+
+function sign_(s) {
+  const P = PropertiesService.getScriptProperties();
+  let k = P.getProperty('auth_key');
+  if (!k) { k = Utilities.getUuid() + Utilities.getUuid(); P.setProperty('auth_key', k); }
+  return Utilities.base64EncodeWebSafe(Utilities.computeHmacSha256Signature(s, k));
+}
+
+function member_(email) {
+  const ss = SpreadsheetApp.getActive();
+  let sh = ss.getSheetByName(MEMBERS);
+  if (!sh) {
+    sh = ss.insertSheet(MEMBERS);
+    sh.appendRow(['Email']);
+    const me = Session.getEffectiveUser().getEmail();
+    if (me) sh.appendRow([me]);
+    sh.setFrozenRows(1);
+  }
+  return sh.getRange(1, 1, Math.max(1, sh.getLastRow()), 1).getValues()
+    .some(r => String(r[0]).trim().toLowerCase() === email);
 }
 
 /* ---------- Drive attachments ---------- */

@@ -203,6 +203,7 @@ main.swp #view{will-change:transform}
 .cin .ln{stroke-dasharray:1;animation:draw .8s ease-out both}.cin .dnt svg{animation:spin .6s cubic-bezier(.2,.8,.2,1) both}.cin .pt,.cin .bd{animation:pop .4s .15s both}
 @keyframes grow{from{transform:scaleY(0)}}@keyframes growx{from{transform:scaleX(0)}}@keyframes draw{from{stroke-dashoffset:1}}@keyframes spin{from{transform:rotate(-150deg);opacity:0}}@keyframes pop{from{opacity:0}}
 [id^="day-"],[id^="sec-"]{scroll-margin-top:84px}
+#gate{position:fixed;inset:0;z-index:90;background:var(--bg);display:none;align-items:center;justify-content:center;padding:16px}#gate.on{display:flex}#gate .card{max-width:360px;width:100%;text-align:center}#gate img{border-radius:14px}#gBtn{display:flex;justify-content:center;min-height:44px;margin:18px 0 6px}
 /* weather */
 .wxs{display:flex;gap:6px;overflow-x:auto;padding-bottom:4px;scrollbar-width:thin}
 .wxd{flex:0 0 66px;text-align:center;background:var(--c2);border:1px solid var(--line2);border-radius:12px;padding:8px 4px;display:flex;flex-direction:column;gap:1px}
@@ -243,9 +244,13 @@ main.swp #view{will-change:transform}
 <div class="driver" id="driver" onclick="closeDriver()"></div>
 <div class="viewer" id="mapv"><div class="vbar"><span id="mapT">Map</span><a class="btn ghost sm" id="mapDir" target="_blank" rel="noopener">Directions</a><button class="btn sm" onclick="closeMap()">Close</button></div><div class="chipsx" id="mapDays"></div><div id="mapc"></div><div id="mapMsg" class="mapmsg"></div></div>
 <div id="printView"></div>
+<div id="gate" role="dialog" aria-modal="true" aria-labelledby="gT"><div class="card"><img src="icon.svg" width="56" height="56" alt=""><h2 id="gT">Sign in to Voyage</h2><p class="mute">Use the Google account the owner added to the Members list. After that, Voyage works offline on this device.</p><div id="gBtn"></div><p class="mute" id="gMsg" role="status"></p></div></div>
 
 <script>
 const KEY='voyage_v1';
+const SERVER='';// your Apps Script /exec URL: set it so every device uses that server and must sign in
+let AU=(()=>{try{return JSON.parse(localStorage.getItem('voyage_auth'))||{}}catch(e){return {}}})();// {tok,me} | {req:1} | {open:1}; never synced
+function setAU(a){AU=a;try{localStorage.setItem('voyage_auth',JSON.stringify(a))}catch(e){}}
 const TABS=[['overview','Overview'],['itin','Itinerary'],['budget','Budget'],['pack','Lists'],['book','Bookings'],['settings','Settings']];
 const ICO={overview:'<path d="M3 11l9-7 9 7v9a1 1 0 0 1-1 1h-5v-6H9v6H4a1 1 0 0 1-1-1z"/>',itin:'<rect x="3" y="5" width="18" height="16" rx="2"/><path d="M3 10h18M8 3v4M16 3v4"/>',budget:'<rect x="3" y="6" width="18" height="14" rx="2"/><path d="M3 10h18M16 15h2"/>',pack:'<path d="M9 11l2 2 4-4"/><rect x="4" y="4" width="16" height="16" rx="3"/>',book:'<path d="M4 8a2 2 0 0 0 0 4v4h16v-4a2 2 0 0 1 0-4V4H4zM14 4v12"/>',settings:'<circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.7 1.7 0 0 0 .3 1.8l.1.1a2 2 0 1 1-2.8 2.8l-.1-.1a1.7 1.7 0 0 0-1.8-.3 1.7 1.7 0 0 0-1 1.5V21a2 2 0 1 1-4 0v-.1a1.7 1.7 0 0 0-1.1-1.5 1.7 1.7 0 0 0-1.8.3l-.1.1a2 2 0 1 1-2.8-2.8l.1-.1a1.7 1.7 0 0 0 .3-1.8 1.7 1.7 0 0 0-1.5-1H3a2 2 0 1 1 0-4h.1a1.7 1.7 0 0 0 1.5-1.1 1.7 1.7 0 0 0-.3-1.8l-.1-.1a2 2 0 1 1 2.8-2.8l.1.1a1.7 1.7 0 0 0 1.8.3H9a1.7 1.7 0 0 0 1-1.5V3a2 2 0 1 1 4 0v.1a1.7 1.7 0 0 0 1 1.5 1.7 1.7 0 0 0 1.8-.3l.1-.1a2 2 0 1 1 2.8 2.8l-.1.1a1.7 1.7 0 0 0-.3 1.8V9a1.7 1.7 0 0 0 1.5 1H21a2 2 0 1 1 0 4h-.1a1.7 1.7 0 0 0-1.5 1z"/>'};
 const CATS=['Flight','Hotel','Food','Transport','Activity','Shopping','Other'];
@@ -447,7 +452,7 @@ function bkTimeline(t){const B=t.book.filter(b=>b.date).sort((a,b)=>(a.date+(a.t
  return `<div class="card full"><h2>Timeline <span class="mute h2s">tap a dot to open</span></h2><div class="tl" style="height:${rows*18+14}px">${t.start&&t.end?`<span class="tband" style="left:${(days(a,t.start))/sp*100}%;width:${(days(t.start,t.end)+1)/sp*100}%" title="Trip dates"></span>`:''}<i class="tax"></i>${dots}</div>
  <div class="tll">${marks.map(([d,s])=>`<span class="${s}" style="left:${P(d)}%">${fmtD(d,{day:'numeric',month:'short'})}</span>`).join('')}</div>${used.length>1?legend(used.map(i=>[PAL[i],BGRP[i][0],'rd'])):''}</div>`}
 
-S=load();HS=hashes();
+S=load();HS=hashes();if(SERVER){S.sync=SERVER;S.auto=true}
 
 /* ---------- render ---------- */
 function render(){
@@ -716,9 +721,10 @@ function delTrip(){const t=T();confirmBox(`Delete “${esc(t.name)}” and every
 function settings(){
  const p=pending().length,nf=S.trips.reduce((a,t)=>a+t.book.reduce((b,x)=>b+x.files.length,0),0);
  return `<div class="card"><h2>Google Sheets & Drive sync</h2>
- <p class="mute" style="margin-top:0">Paste your Apps Script web-app URL (see README). Your trips go to a Google Sheet and ticket photos to a “Voyage” folder in your Google Drive.</p>
+ ${AU.me?`<div class="item"><div class="grow">Signed in as <b>${esc(AU.me)}</b></div><button class="btn ghost sm" onclick="signOut()">Sign out</button></div>`:''}
+ ${SERVER?'':`<p class="mute" style="margin-top:0">Paste your Apps Script web-app URL (see README). Your trips go to a Google Sheet and ticket photos to a “Voyage” folder in your Google Drive.</p>
  <input id="sU" type="url" inputmode="url" autocapitalize="off" autocorrect="off" spellcheck="false" value="${esc(S.sync)}" placeholder="https://script.google.com/macros/s/.../exec">
- <div class="btns mt"><button class="btn" onclick="saveUrl()">Save URL</button></div>
+ <div class="btns mt"><button class="btn" onclick="saveUrl()">Save URL</button></div>`}
  <label class="switch mt"><span>Auto-sync<div class="mute">Saves changes automatically and pulls newer data when you open the app</div></span><input type="checkbox" ${S.auto?'checked':''} onchange="S.auto=this.checked;persist();if(S.auto)autoPull();render()"></label>
  <label class="switch"><span>Save attachments to Google Drive<div class="mute">Photos/PDFs are uploaded when you save a booking</div></span><input type="checkbox" ${S.drive?'checked':''} onchange="S.drive=this.checked;persist();render()"></label>
  <div class="btns mt"><button class="btn ghost" onclick="push()">Push now ↑</button><button class="btn ghost" onclick="pull()">Pull ↓</button>${p&&S.sync?`<button class="btn ghost" onclick="uploadPending()">Upload ${p} file${p>1?'s':''} to Drive</button>`:''}</div><div class="mute mt" id="sMsg">${syncLabel()}</div></div>
@@ -747,8 +753,8 @@ function drawPill(){const p=$('pill'),st=!S.sync?'off':sync.st==='idle'?(S.auto?
  p.querySelector('span').textContent=!S.sync?'Local only':{busy:'Syncing',pending:'Saving',ok:sync.at?'Synced '+new Date(sync.at).toLocaleTimeString([], {hour:'2-digit',minute:'2-digit'}):'Sync on',err:'Sync error',offline:'Offline',off:'Sync off'}[st];
  p.title=syncLabel();if(tab==='settings'){msg(syncLabel());storageInfo()}}
 function setSync(st,err=''){sync.st=st;sync.err=err;if(st==='ok')sync.at=Date.now();drawPill()}
-function post(body){return fetch(S.sync,{method:'POST',body:JSON.stringify(body)}).then(r=>r.json())}
-function queueSync(){if(S.auto&&S.sync){clearTimeout(syncT);setSync('pending');syncT=setTimeout(()=>push(true),1500)}}
+function post(body){return fetch(S.sync,{method:'POST',body:JSON.stringify(AU.tok?{...body,token:AU.tok}:body)}).then(r=>r.json()).then(authChk)}
+function queueSync(){if(S.auto&&S.sync&&!gated()){clearTimeout(syncT);setSync('pending');syncT=setTimeout(()=>push(true),1500)}}
 async function push(silent){if(!S.sync)return msg('Save your Apps Script URL first.');clearTimeout(syncT);setSync('busy');
  try{const r=await fetchRemote();mergeIn(r);
   const d=await post({app:'voyage',data:S,cal:S.cal?allEvents():[]});if(!d.ok)throw Error(d.error||'failed');mergeIn(d.data);setSync('ok');calResult(d);if(!silent)toast('Pushed ✓')}
@@ -756,8 +762,8 @@ async function push(silent){if(!S.sync)return msg('Save your Apps Script URL fir
 /* Merge a copy from the Sheet into this device; returns that copy (or null) */
 function mergeIn(r){if(!r||!Array.isArray(r.trips))return null;r=migrate(r);const m=mergeVoyage(S,r);if(sigOf(m)!==sigOf(S))adopt(m);return r}
 function adopt(d){const k={sync:S.sync,auto:S.auto,drive:S.drive,cur:S.cur,notify:S.notify};S=migrate(d);Object.assign(S,{sync:k.sync,auto:k.auto,drive:k.drive,notify:k.notify});schedNotes();if(S.trips.some(t=>t.id===k.cur))S.cur=k.cur;HS=hashes();persist();render()}
-async function fetchRemote(){const r=await fetch(S.sync+(S.sync.includes('?')?'&':'?')+'app=voyage');return r.json()}
-async function autoPull(){if(!S.auto||!S.sync||dlgOpen()||sync.st==='busy')return;setSync('busy');
+async function fetchRemote(){const r=await fetch(S.sync+(S.sync.includes('?')?'&':'?')+'app=voyage'+(AU.tok?'&token='+encodeURIComponent(AU.tok):''));return authChk(await r.json())}
+async function autoPull(){if(!S.auto||!S.sync||dlgOpen()||gated()||sync.st==='busy')return;setSync('busy');
  try{const r=mergeIn(await fetchRemote());if(!r||sigOf(r)!==sigOf(S))await push(true);else setSync('ok')}
  catch(e){setSync(navigator.onLine?'err':'offline',e.message)}}
 function pull(){if(!S.sync)return msg('Save your Apps Script URL first.');confirmBox('Replace data on this device with the copy in Google Sheets?',doPull)}
@@ -765,6 +771,26 @@ async function doPull(){setSync('busy');try{const d=await fetchRemote();if(d&&d.
 addEventListener('online',()=>{if(S.auto&&S.sync)(['offline','err','pending'].includes(sync.st)?push(true):autoPull())});
 addEventListener('offline',()=>{if(S.sync)setSync('offline')});
 document.addEventListener('visibilitychange',()=>{if(document.visibilityState==='visible')autoPull();else{if(persist.t)persistNow();if(sync.st==='pending')push(true)}});
+
+/* ---------- sign-in: Google account + Members tab on the server; session kept on this device ---------- */
+const needGate=()=>!!S.sync&&!AU.tok&&!AU.open&&!!(SERVER||AU.req),gated=()=>$('gate').classList.contains('on');
+function authChk(d){if(d&&d.auth===false){setAU({req:1});gate();throw Error('Please sign in')}return d}
+function lock(on){$('gate').classList.toggle('on',on);[...document.body.children].forEach(e=>{if(e.id!=='gate'&&e.tagName!=='SCRIPT')e.inert=on})}
+async function gate(){lock(true);const m=t=>$('gMsg').textContent=t;if(gate.busy)return;gate.busy=1;
+ try{if(!navigator.onLine)throw Error('offline');
+  const c=await fetch(S.sync+(S.sync.includes('?')?'&':'?')+'cfg=1').then(r=>r.json());
+  if(!c.clientId){setAU({open:1});lock(false);return autoPull()}// server has sign-in off
+  if(!window.google?.accounts)await new Promise((ok,no)=>document.head.appendChild(Object.assign(document.createElement('script'),{src:'https://accounts.google.com/gsi/client',onload:ok,onerror:no})));
+  google.accounts.id.initialize({client_id:c.clientId,callback:login});
+  $('gBtn').innerHTML='';google.accounts.id.renderButton($('gBtn'),{theme:'filled_black',size:'large',shape:'pill'});m('')}
+ catch(e){$('gBtn').innerHTML='<button class="btn ghost" onclick="gate()">Try again</button>';m(navigator.onLine?'Can\'t reach the server.':'You\'re offline. Connect once to sign in on this device.');addEventListener('online',()=>{if(gated())gate()},{once:true})}
+ finally{gate.busy=0}}
+async function login(r){const m=t=>$('gMsg').textContent=t;m('Checking…');
+ try{const d=await fetch(S.sync,{method:'POST',body:JSON.stringify({action:'login',id_token:r.credential})}).then(x=>x.json());
+  if(!d.ok)return m(d.error||'Sign-in failed');
+  setAU({tok:d.token,me:d.email});lock(false);S.auto=true;persist();render();toast('Signed in as '+d.email);autoPull()}
+ catch(e){m('Can\'t reach the server – try again.')}}
+function signOut(){confirmBox('Sign out on this device? Your trips stay here, locked until someone signs in again.',async()=>{if(sync.st==='pending')await push(true);setAU({req:1});window.google?.accounts?.id.disableAutoSelect();gate()})}
 
 /* ---------- split bill ---------- */
 const splitOn=t=>t.people.length>1;
@@ -928,7 +954,7 @@ function toast(m,undo,fin){clearTimeout(tT);if(tFin){const f=tFin;tFin=null;f()}
 const h=location.hash.slice(1);if(TABS.some(t=>t[0]===h))tab=h;
 addEventListener('popstate',()=>{if($('mapv').classList.contains('on'))return hideMap();if($('viewer').classList.contains('on'))return closeViewer();if(dlgOpen())return hideDlg();
  const k=location.hash.slice(1);tab=TABS.some(t=>t[0]===k)?k:'overview';render()});
-addEventListener('keydown',e=>{const tg=e.target,typing=/^(INPUT|TEXTAREA|SELECT)$/.test(tg.tagName);
+addEventListener('keydown',e=>{if(gated())return;const tg=e.target,typing=/^(INPUT|TEXTAREA|SELECT)$/.test(tg.tagName);
  if(e.key==='Escape'){if($('mapv').classList.contains('on'))return closeMap();if($('viewer').classList.contains('on'))return closeViewer();if($('driver').classList.contains('on'))return closeDriver();return closeDlg()}
  if(e.key==='Enter'&&tg.tagName==='INPUT'&&!/checkbox|file/.test(tg.type)){const b=tg.closest('.card')?.querySelector('.btn:not(.ghost)');if(b){e.preventDefault();b.click()}return}
  if(typing||e.metaKey||e.ctrlKey||e.altKey||dlgOpen())return;
@@ -961,7 +987,7 @@ addEventListener('keydown',e=>{const tg=e.target,typing=/^(INPUT|TEXTAREA|SELECT
 })();
 addEventListener('storage',e=>{if(e.key===KEY&&!dlgOpen()){S=load();HS=hashes();render()}});
 if('serviceWorker'in navigator&&location.protocol!=='file:')navigator.serviceWorker.register('sw.js').catch(()=>{});
-render();autoPull();schedNotes();
+render();if(needGate())gate();else autoPull();schedNotes();
 </script>
 </body>
 </html>

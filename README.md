@@ -55,4 +55,13 @@ The sheet gets readable **Trips / Itinerary / Expenses / Payments / To-do / Pack
 
 Photos are stored on each device, so another phone shows them as links to Drive instead. Backups don't include photos.
 
-> The URL lets anyone who has it read and overwrite your planner data, so keep it private.
+> Without sign-in, anyone who has the URL can read and overwrite your planner data, so keep it private, or turn on sign-in below.
+
+### Sign-in with Google (members only)
+Works like a business app: only people on your **Members** list can open the planner. Each device keeps its own copy, so it works offline, and changes wait until the device is back online.
+1. [Google Cloud console](https://console.cloud.google.com/apis/credentials) → **Create credentials → OAuth client ID → Web application**. Under **Authorised JavaScript origins** add your app's address (e.g. `https://<you>.github.io`). Copy the **Client ID**.
+2. Put it in `CLIENT_ID` at the top of `Code.gs`, then **Deploy → Manage deployments → ✏️ Edit → New version → Deploy** (approve the new permission).
+3. Open the Sheet: a **Members** tab now has your email. Add one Google email per row. Delete a row to lock that person out.
+4. (Optional) Set `SERVER` near the top of `index.html` to your `/exec` URL. Then every device uses your server and asks for sign-in, with no URL to paste.
+
+A device signs in once (online). After that it opens offline. A session lasts 30 days, then the device asks again. **Settings → Sign out** locks the device and keeps its trips.
