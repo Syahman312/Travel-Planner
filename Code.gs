@@ -37,7 +37,7 @@ const CAL_NAME = 'Voyage';
 const CAL_PREFIX = 'cal_';    // script properties: booking id → event id + hash
 const CLIENT_ID = '224850589575-k22pbfidat5stp29vvv599q22thdrtbr.apps.googleusercontent.com';         // OAuth Web client ID (….apps.googleusercontent.com). Empty = no sign-in
 const MEMBERS = 'Members';
-const SESSION_DAYS = 30;
+const SESSION_DAYS = 365;     // how long a device stays signed in (members are still checked on every sync)
 
 function doGet(e) {
   const p = (e && e.parameter) || {};
@@ -78,7 +78,7 @@ function doPost(e) {
   }
 }
 
-/* ---------- Sign-in: Google ID token → 30-day signed session, Members tab is the gate ---------- */
+/* ---------- Sign-in: Google ID token → 1-year signed session, Members tab is the gate ---------- */
 
 const NO_AUTH = { ok: false, auth: false, error: 'Please sign in' };
 

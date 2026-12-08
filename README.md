@@ -64,4 +64,4 @@ Works like a business app: only people on your **Members** list can open the pla
 3. Open the Sheet: a **Members** tab now has your email. Add one Google email per row. Delete a row to lock that person out.
 4. (Optional) Set `SERVER` near the top of `index.html` to your `/exec` URL. Then every device uses your server and asks for sign-in, with no URL to paste.
 
-A device signs in once (online). After that it opens offline. A session lasts 30 days, then the device asks again. **Settings → Sign out** locks the device and keeps its trips.
+A device signs in once (online). After that it opens offline. A device stays signed in for a year. If it ever asks again, a member who signed in before is signed back in automatically. **Settings → Sign out** locks the device and keeps its trips.

@@ -781,14 +781,14 @@ async function gate(){lock(true);const m=t=>$('gMsg').textContent=t;if(gate.busy
   const c=await fetch(S.sync+(S.sync.includes('?')?'&':'?')+'cfg=1').then(r=>r.json());
   if(!c.clientId){setAU({open:1});lock(false);return autoPull()}// server has sign-in off
   if(!window.google?.accounts)await new Promise((ok,no)=>document.head.appendChild(Object.assign(document.createElement('script'),{src:'https://accounts.google.com/gsi/client',onload:ok,onerror:no})));
-  google.accounts.id.initialize({client_id:c.clientId,callback:login});
-  $('gBtn').innerHTML='';google.accounts.id.renderButton($('gBtn'),{theme:'filled_black',size:'large',shape:'pill'});m('')}
+  google.accounts.id.initialize({client_id:c.clientId,callback:login,auto_select:true,itp_support:true});
+  $('gBtn').innerHTML='';google.accounts.id.renderButton($('gBtn'),{theme:'filled_black',size:'large',shape:'pill'});m('');google.accounts.id.prompt()}// prompt: signs a returning member back in with no tap
  catch(e){$('gBtn').innerHTML='<button class="btn ghost" onclick="gate()">Try again</button>';m(navigator.onLine?'Can\'t reach the server.':'You\'re offline. Connect once to sign in on this device.');addEventListener('online',()=>{if(gated())gate()},{once:true})}
  finally{gate.busy=0}}
 async function login(r){const m=t=>$('gMsg').textContent=t;m('Checking…');
  try{const d=await fetch(S.sync,{method:'POST',body:JSON.stringify({action:'login',id_token:r.credential})}).then(x=>x.json());
   if(!d.ok)return m(d.error||'Sign-in failed');
-  setAU({tok:d.token,me:d.email});lock(false);S.auto=true;persist();render();toast('Signed in as '+d.email);autoPull()}
+  setAU({tok:d.token,me:d.email});navigator.storage?.persist?.().catch(()=>{});lock(false);S.auto=true;persist();render();toast('Signed in as '+d.email);autoPull()}
  catch(e){m('Can\'t reach the server – try again.')}}
 function signOut(){confirmBox('Sign out on this device? Your trips stay here, locked until someone signs in again.',async()=>{if(sync.st==='pending')await push(true);setAU({req:1});window.google?.accounts?.id.disableAutoSelect();gate()})}
 
